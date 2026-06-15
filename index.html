@@ -332,18 +332,36 @@ function parseVat(normalized) {
 }
 
 async function checkVies(country, number) {
-  const url = `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${country}/vat/${number}`;
+  // Méthode 1 : GET par pays/numéro
   try {
+    const url = `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${country}/vat/${number}`;
     const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!r.ok) return { statut: 'INDISPONIBLE', detail: `Erreur HTTP ${r.status}`, nom: '', adresse: '' };
-    const d = await r.json();
-    if (d.valid === true) return { statut: 'VALIDE', detail: 'Numéro actif dans VIES', nom: d.name || '', adresse: d.address || '' };
-    if (d.valid === false) return { statut: 'INVALIDE', detail: 'Non reconnu par VIES', nom: '', adresse: '' };
-    return { statut: 'INDISPONIBLE', detail: 'Réponse inattendue', nom: '', adresse: '' };
+    if (r.ok) {
+      const d = await r.json();
+      if (d.valid === true) return { statut: 'VALIDE', detail: 'Numéro actif dans VIES', nom: d.name || '', adresse: d.address || '' };
+      if (d.valid === false) return { statut: 'INVALIDE', detail: 'Non reconnu par VIES', nom: '', adresse: '' };
+      if (d.userError && d.userError !== 'VALID') return { statut: 'INVALIDE', detail: d.userError, nom: '', adresse: '' };
+    }
+  } catch (e) {}
+
+  // Méthode 2 : POST check-vat-number (fallback)
+  try {
+    const r2 = await fetch('https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ countryCode: country, vatNumber: number }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (r2.ok) {
+      const d2 = await r2.json();
+      if (d2.valid === true) return { statut: 'VALIDE', detail: 'Numéro actif dans VIES', nom: d2.traderName || '', adresse: d2.traderAddress || '' };
+      if (d2.valid === false) return { statut: 'INVALIDE', detail: 'Non reconnu par VIES', nom: '', adresse: '' };
+    }
   } catch (e) {
     if (e.name === 'TimeoutError' || e.name === 'AbortError') return { statut: 'INDISPONIBLE', detail: 'Délai dépassé (réseau)', nom: '', adresse: '' };
-    return { statut: 'INDISPONIBLE', detail: 'Service indisponible', nom: '', adresse: '' };
   }
+
+  return { statut: 'INDISPONIBLE', detail: 'Service indisponible — réessayer plus tard', nom: '', adresse: '' };
 }
 
 async function startCheck() {
