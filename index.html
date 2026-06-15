@@ -332,9 +332,10 @@ function parseVat(normalized) {
 }
 
 async function checkVies(country, number) {
-  const url = `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${country}/vat/${number}`;
+  const viesUrl = `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${country}/vat/${number}`;
+  const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(viesUrl)}`;
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    const r = await fetch(proxyUrl, { signal: AbortSignal.timeout(15000) });
     if (!r.ok) return { statut: 'INDISPONIBLE', detail: `Erreur HTTP ${r.status}`, nom: '', adresse: '' };
     const d = await r.json();
     const isValid = d.isValid !== undefined ? d.isValid : d.valid;
